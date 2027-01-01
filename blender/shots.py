@@ -11,10 +11,13 @@ LIE_Y, LIE_Z = -0.86, 0.665  # rig origin when lying on the bed, head on the pil
 
 
 def hero(tee=TEE_HOME, shoes=None, sleeves=True, **kw):
-    h = Human(outfit=None, shoes=shoes, **kw)
-    h.tshirt(tee, sleeves=sleeves)
-    h.shorts()
-    return h
+    if not sleeves:
+        h = Human(outfit=None, shoes=shoes, **kw)
+        h.tshirt(tee, sleeves=False)
+        h.shorts()
+        return h
+    h = Human(outfit="male_casualsuit06", shoes=shoes, **kw)
+    return h.dress("sport" if tee == TEE_SPORT else "home")
 
 
 def cam_keys(cam, t, table, roll=0.0):
@@ -69,7 +72,7 @@ def lie_side(h, breathe=0.0):
 def make_blanket(h, pose, y1=0.06):
     pose(h)
     h.deform(True)
-    return blanket([h.body, h.parts["shorts"], h.parts["shirt"]], y=(-1.12, y1))
+    return blanket([h.body, h.parts["outfit"]], y=(-1.12, y1))
 
 
 def done(h):
@@ -129,39 +132,50 @@ def shot1():
     return update
 
 
-# ============================================================ 2  counting sheep
+# ============================================================ 2  "I need to sleep" piles up
 def shot2():
     reset()
     bedroom(dark=True)
     h = hero()
     make_blanket(h, lie_side)
-    cl = cloud()
-    spots = [(0, 0), (-0.2, 0.08), (0.2, 0.07), (-0.08, -0.17), (0.13, -0.16), (0.02, 0.2), (-0.27, -0.08), (0.28, -0.08),
-             (-0.17, 0.23), (0.2, 0.22), (-0.01, -0.03), (-0.3, 0.09), (0.3, 0.1), (0.0, 0.1), (-0.15, -0.05), (0.15, 0.0)]
-    flock = [sheep(cl, x, y, 0.34) for x, y in spots]
-    dots = [disc(0.5, flat("#f4fbff"), empty(name="dot")).parent for _ in range(3)]
+    face = area((1.1, 0.5, 1.35), (0.0, 0.8, 0.8), 5, "#bcd8ff", size=0.5, shadow=False)
+    # (picture, screen x, screen y, width, start): each one bigger trouble than the last
+    plan = [(0, -0.03, 0.27, 0.60, 2.52), (0, -0.23, 0.375, 0.44, 2.80), (1, 0.22, 0.17, 0.52, 3.02),
+            (1, -0.20, 0.10, 0.54, 3.18), (2, 0.20, 0.34, 0.58, 3.32), (2, -0.18, 0.23, 0.60, 3.44),
+            (3, 0.02, 0.22, 0.88, 3.54)]
+    thoughts = [sticker(os.path.join(WORK, f"thought_{p[0]}.png")) for p in plan]
+    clocks = [(2.50, clock_icon("02:00")), (2.90, clock_icon("02:47")), (3.22, clock_icon("03:31", "#ffd166")),
+              (3.50, clock_icon("04:15", "#ff5a5f"))]
     cam = camera()
 
     def update(t):
         h.deform(False)
-        lie_side(h, math.sin(t * 2.4))
-        h.eyes(closed=keys(t, [(2.5, 0.1), (2.95, 1), (3.25, 1), (3.4, 0.25), (3.6, 1)]))
+        lie_side(h, math.sin(t * 5.0))
+        h.head(nod=10 - 6 * ease(t, 3.0, 3.5), tilt=-6, turn=7 * math.sin((t - 2.5) * 7) * ease(t, 2.9, 3.4))
+        h.eyes(closed=keys(t, [(2.5, 1), (2.62, 1), (2.75, 0), (3.72, 0)]), wide=ease(t, 2.75, 3.4))
+        h.mouth(keys(t, [(2.78, 0), (2.9, 0.4), (3.02, 0.1), (3.2, 0.45), (3.5, 0.2), (3.6, 0.7)]))
+        head = h.world("head")
+        rest = h.world("wrist.R")
+        up = ease(t, 2.95, 3.3)
+        h.reach("R", rest.lerp(head + Vector((0.13, 0.02, 0.10)), up), (0.5, -0.4, 0.6),
+                hand=Vector((0.2, -0.6, -0.2)).lerp(Vector((-0.5, 0.7, -0.1)), up))
+        h.fingers("R", mix(0.35, 0.7, up))
         done(h)
-        cam_keys(cam, t, [(2.5, (2.5, -0.5, 1.35), (0, 0.5, 0.92), 36),
-                          (2.75, (2.35, 0.1, 1.55), (0, 0.48, 0.95), 40),
-                          (3.4, (2.0, 0.0, 1.95), (0, 0.5, 0.92), 42),
-                          (3.72, (1.0, 0.15, 2.75), (0, 0.58, 0.82), 42)])
-        k = pop(t, 2.55)
-        icon(cl, cam, 0.02, 0.245, 0.8, t, 2.55, wob=0.004)
-        for i, s in enumerate(flock):
-            start = 2.68 + 1.0 * (i / len(flock)) ** 0.75
-            sc = pop(t, start, 0.2) * (0.34 if i < 5 else 0.26)
-            visible(s, sc > 0.01 and k > 0.01)
-            s.scale = (sc, sc, sc)
-            x, y = spots[i]
-            s.location = (x, y + math.sin(t * 7 + i) * 0.012, 0.02 + i * 1e-3)
-        for j, d in enumerate(dots):
-            icon(d, cam, 0.17 - j * 0.045, -0.035 + j * 0.052, 0.03 + j * 0.018, t, 2.5 + j * 0.05)
+        jolt = Vector((0, math.sin(t * 60), math.cos(t * 47))) * 0.012 * ease(t, 3.5, 3.6)
+        cam_keys(cam, t, [(2.5, (2.45, -0.35, 1.45), (0, 0.46, 1.02), 40),
+                          (3.0, (2.2, 0.1, 1.6), (0, 0.55, 1.02), 44),
+                          (3.72, (1.75, 0.3, 1.75), (0, 0.68, 0.98), 48)])
+        cam.location += jolt
+        for i, (o, (_, sx, sy, w, start)) in enumerate(zip(thoughts, plan)):
+            k = pop(t, start, 0.25)
+            visible(o, k > 0.01)
+            if k > 0.01:
+                to_screen(o, cam, sx, sy + 0.004 * math.sin(t * 9 + i), 0.5 - i * 0.004, w * k)
+        for i, (start, c) in enumerate(clocks):
+            end = clocks[i + 1][0] if i + 1 < len(clocks) else 9.0
+            visible(c, start <= t < end)
+            if start <= t < end:
+                to_screen(c, cam, 0.22, 0.445, 0.45, 0.34 * (1 + 0.25 * (1 - ease(t, start, start + 0.15))))
 
     return update
 
@@ -185,7 +199,7 @@ def shot3():
         h.eyes(closed=keys(t, [(3.72, 1), (4.42, 1), (4.52, 0)]), wide=ease(t, 4.45, 4.6))
         done(h)
         a = keys(t, [(3.72, 0), (3.78, 0), (4.15, 0.93)])
-        xr(a, 1.69, 3.0)
+        xr(a, 1.715, 3.0)
         h.parts["hair"].hide_render = a > 0.25
         x = t - 3.72
         phase = 2 * math.pi * (1.3 * x + 1.4 * x * x)  # pulses faster and faster
@@ -196,7 +210,7 @@ def shot3():
         flash.data.energy = 4 * beat
         cam_keys(cam, t, [(3.72, (0.75, 0.15, 1.75), (0, 0.76, 0.74), 52),
                           (4.35, (0.78, 0.55, 1.36), (0, 0.86, 0.74), 62),
-                          (5.24, (0.45, 0.3, 1.52), (0, 0.84, 0.74), 66)],
+                          (5.24, (0.76, 0.74, 1.36), (0, 0.875, 0.74), 72)],
                  roll=keys(t, [(3.72, -4), (5.24, 3)]))
         for i, o in enumerate(sparks):
             u = (x * (1.1 + x * 0.7) + i / 3) % 1.0
@@ -212,7 +226,7 @@ def shot4():
     bedroom(dark=True)
     h = hero()
     make_blanket(h, lie_back)
-    xr = add_xray([h.body, h.parts["shirt"]])
+    xr = add_xray([h.body, h.parts["outfit"]])
     org = Organs(h, ["lungs", "heart"])
     cam = camera()
 
@@ -462,19 +476,62 @@ def arm_still():
 
 
 # ============================================================ 10  water, not soda
-def bottle(x, y, z, liquid, label, glow=0.0, cap="#ffffff"):
+def lathe(profile, material, parent=None, loc=(0, 0, 0), n=48, uv_span=None):
+    """Surface of revolution from (radius, z) pairs; uv_span wraps a picture round it, centred on +Y."""
+    verts = [(r * math.cos(2 * math.pi * i / n), r * math.sin(2 * math.pi * i / n), z)
+             for r, z in profile for i in range(n + 1)]
+    m = n + 1
+    faces = [(j * m + i, j * m + i + 1, (j + 1) * m + i + 1, (j + 1) * m + i)
+             for j in range(len(profile) - 1) for i in range(n)]
+    me = bpy.data.meshes.new("lathe")
+    me.from_pydata(verts, [], faces)
+    if uv_span:
+        uv = me.uv_layers.new()
+        z0, z1 = profile[0][1], profile[-1][1]
+        for poly in me.polygons:
+            for li in poly.loop_indices:
+                j, i = divmod(me.loops[li].vertex_index, m)
+                uv.data[li].uv = (0.5 + (i / n - 0.25) * uv_span, (profile[j][1] - z0) / (z1 - z0))
+    for p in me.polygons:
+        p.use_smooth = True
+    me.materials.append(material)
+    o = bpy.data.objects.new("lathe", me)
+    bpy.context.scene.collection.objects.link(o)
+    o.parent, o.location = parent, loc
+    return o
+
+
+def bottle(x, y, z, kind):
+    """kind: 'water' or 'soda'. About 27 cm tall, origin at the base."""
     e = empty((x, y, z), "bottle")
-    body = mat(liquid, 0.12, emit=glow or None)
-    cyl(0.046, 0.19, (0, 0, 0.095), body, parent=e, bevel=0.02)
-    cyl(0.022, 0.06, (0, 0, 0.215), body, parent=e)
-    cyl(0.026, 0.028, (0, 0, 0.256), mat(cap, 0.4), parent=e)
-    cyl(0.0475, 0.07, (0, 0, 0.1), mat(label, 0.5), parent=e)
+    soda = kind == "soda"
+    body = mat("#3a0d07" if soda else "#8fd8ff", 0.04 if soda else 0.06, alpha=1.0 if soda else 0.62,
+               emit=None if soda else 0.08)
+    body.node_tree.nodes["Principled BSDF"].inputs["Coat Weight"].default_value = 1.0
+    lathe([(0.001, 0.006), (0.030, 0.0), (0.043, 0.004), (0.047, 0.018), (0.044, 0.028), (0.047, 0.040),
+           (0.047, 0.150), (0.043, 0.162), (0.047, 0.174), (0.045, 0.188), (0.034, 0.210), (0.020, 0.232),
+           (0.0165, 0.243), (0.0165, 0.256), (0.020, 0.258), (0.020, 0.261), (0.015, 0.262)], body, e)
+    art = mat("#ffffff", 0.35)
+    nt = art.node_tree
+    tex = nt.nodes.new("ShaderNodeTexImage")
+    tex.image = bpy.data.images.load(os.path.join(WORK, f"label_{kind}.png"), check_existing=True)
+    b = nt.nodes["Principled BSDF"]
+    nt.links.new(tex.outputs["Color"], b.inputs["Base Color"])
+    nt.links.new(tex.outputs["Color"], b.inputs["Emission Color"])
+    b.inputs["Emission Strength"].default_value = 0.05 if kind == "water" else 0.18
+    lathe([(0.0478, 0.052), (0.0478, 0.140)], art, e, uv_span=1.35)
+    cap = mat("#d81f2a" if soda else "#1668c4", 0.35)
+    ridged = [(0.0185, 0.260)] + [(0.0195 - 0.0012 * (i % 2), 0.262 + 0.003 * i) for i in range(8)]
+    lathe(ridged + [(0.0165, 0.286), (0.001, 0.287)], cap, e, n=32)
     return e
+
+
+KITCHEN_YAW = 0
 
 
 def shot10():
     reset()
-    world_color("#1f3b46", 0.5)
+    sky("kiara_interior", yaw=KITCHEN_YAW, strength=0.75, blur=4)
     white = mat("#eef3f6", 0.35)
     for x in (-0.47, 0.47):
         box((0.06, 0.75, 1.2), (x, 0.24, 1.3), white)
@@ -483,21 +540,16 @@ def shot10():
     box((0.9, 0.5, 0.018), (0, 0.06, 1.0), mat("#bfe9ff", 0.08, alpha=0.45))
     box((0.9, 0.025, 0.035), (0, -0.19, 1.0), mat("#c9ced6", 0.25, 1))
     box((1.0, 0.75, 0.06), (0, 0.24, 0.72), white)
-    for i, c in enumerate(("#7bc96f", "#ffd166", "#ff8c42", "#7bc96f", "#f4f4f4")):
-        sphere(0.062, (-0.3 + i * 0.15, 0.02, 0.81), mat(c, 0.6), sub=3)
-    # kitchen behind him
-    box((5, 0.1, 3.5), (0, -1.9, 1.5), noise_mat("#3f8fa6", "#3a879d", 2), bevel=0)
-    for x in (-1.1, 1.1):
-        box((0.9, 0.3, 0.7), (x, -1.72, 2.05), noise_mat("#e0b98a", "#d6ad7c", 5))
-    water = bottle(-0.085, 0.02, 1.01, "#2fc4ff", "#f4fbff", glow=0.9, cap="#1a7fd0")
-    soda = bottle(0.14, 0.04, 1.01, "#a3121f", "#ff3b47", cap="#ff3b47")
+    for i, n in enumerate(("apple", "lime", "pomegranate", "avocado", "apple")):
+        model(f"food_{n}_01", (-0.3 + i * 0.15, 0.02, 0.75), yaw=70 * i, scale=1.15)
+    water = bottle(-0.085, 0.02, 1.01, "water")
+    soda = bottle(0.14, 0.04, 1.01, "soda")
     h = hero(TEE_SPORT, shoes="shoes06")
     area((0, 0.2, 1.86), (0, -0.2, 1.0), 9, "#eaf7ff", size=0.5)
     area((0, 0.55, 1.4), (0, -0.5, 1.4), 5, "#ffffff", size=0.6, shadow=False)
     area((0.8, -1.2, 2.4), (0, -0.5, 1.4), 20, "#ffd9a8", size=1.0, shadow=False)
-    area((0, -0.9, 2.3), (0, -1.9, 1.3), 22, "#fff2dd", size=1.4, shadow=False)
     halo = area((-0.085, 0.14, 1.12), (-0.085, 0.0, 1.12), 0.6, "#37c8ff", size=0.15, shadow=False)
-    cam = camera()
+    cam = shallow(camera(), 4.0)
 
     def update(t):
         reach = ease(t, 14.72, 15.1)
@@ -522,7 +574,7 @@ def shot10():
         held = Vector((hand.x + 0.035, hand.y + 0.03, hand.z - 0.1))
         water.location = Vector((-0.085, 0.02, 1.01)).lerp(held, w)
         halo.location = water.location + Vector((0, 0.12, 0.11))
-        halo.data.energy = 0.5 + 0.5 * math.sin(t * 8) ** 2
+        halo.data.energy = 0.2 + 0.2 * math.sin(t * 8) ** 2
         cam_keys(cam, t, [(14.52, (0.05, 0.66, 1.4), (0, -0.4, 1.33), 22),
                           (15.25, (0.0, 0.52, 1.38), (-0.02, -0.4, 1.32), 24),
                           (15.80, (-0.06, 0.4, 1.4), (-0.08, -0.4, 1.34), 27)])
@@ -556,21 +608,20 @@ def gait(h, phase, stride, lift, x0, y, bob, lean, arm_swing, elbow, rise=0.0):
 def shot11():
     reset()
     park()
-    bench((-1.12, 0.0, 0.0), yaw=90)
+    model("painted_wooden_bench", (-1.14, 0.0, 0.0), yaw=90, scale=0.85)
     h = hero(TEE_SPORT, shoes="shoes06")
-    m = Human(name="sitter", outfit=None, shoes="shoes05", hair="short02", weight=1.0, muscle=0.3)
-    m.tshirt(("#77707f", "#6c6675"))
-    m.shorts(("#3d4a63", "#45536e"))
+    m = Human(name="sitter", outfit="male_casualsuit06", shoes="shoes05", hair="short02", weight=1.0, muscle=0.3)
+    m.dress("sitter")
     m.deform(False)
     m.clear()
-    m.place((-1.12, 0.0, 0.575 - 0.976), (0, 0, 90))
+    m.place((-1.12, 0.0, 0.66 - 0.976), (0, 0, 90))
     m.spine(bend=18)
     for s, k in (("L", 1), ("R", -1)):
         m.step(s, (-0.62, 0.19 * k, 0.08), pole=(1, 0.3 * k, 0.4), foot=(1, 0.2 * k, -0.4))
     m.head(nod=30)
-    ph = phone("#bfe6ff")
+    ph = phone("feed")
     ph.scale = (1.15,) * 3
-    pp = Vector((-0.66, 0.0, 0.95))
+    pp = Vector((-0.66, 0.0, 1.035))
     for s, k in (("L", 1), ("R", -1)):
         m.reach(s, pp + Vector((-0.07, 0.085 * k, -0.075)), (-0.4, k, -0.5), hand=(0.6, -0.55 * k, 0.55))
         m.fingers(s, 0.55)
@@ -580,7 +631,7 @@ def shot11():
     ph.rotation_mode = "QUATERNION"
     ph.rotation_quaternion = (head - pp).normalized().to_track_quat("Z", "Y")
     glow = area(pp + Vector((0.02, 0, 0.06)), head, 0.8, "#9fd4ff", size=0.12, shadow=False)
-    cam = camera()
+    cam = shallow(camera(), 1.0)
     v, stride = 1.15, 0.62
 
     def update(t):
@@ -613,7 +664,7 @@ def shot12():
         q = quad(0.035, 0.022, cols[i % 5])
         confetti.append((q, Vector((random.uniform(-0.9, 1.1), random.uniform(-1.9, -0.6), random.uniform(2.3, 3.3))),
                          random.uniform(0.5, 1.1), random.uniform(0, 6)))
-    cam = camera()
+    cam = shallow(camera(), 0.9)
     v, stride, t0, t1, t2 = 2.5, 0.78, 17.46, 18.92, 19.46
 
     def dist(t):
@@ -628,7 +679,7 @@ def shot12():
         yc = 2.45 - dist(min(t, t1 + 0.18))
         back = keys(t, [(17.46, 2.65), (18.5, 2.9), (19.2, 2.55), (20.0, 2.15)])
         aim_cam(cam, (keys(t, [(17.46, 0.85), (18.6, 0.45), (20.0, 0.1)]), mix(yc, y, stop) - back,
-                      keys(t, [(17.46, 1.0), (18.9, 1.25), (20.0, 1.38)])),
+                      keys(t, [(17.46, 1.9), (17.95, 1.85), (18.45, 1.45), (18.9, 1.25), (20.0, 1.38)])),
                 (0.08, mix(yc, y, stop), keys(t, [(17.46, 1.1), (19.0, 1.2), (20.0, 1.32)])), keys(t, [(19.0, 38), (20.0, 44)]))
         h.deform(False)
         gait(h, dist(t) / (2 * stride), stride * (1 - 0.6 * stop), 0.26 * (1 - stop), 0.1, y,

@@ -106,6 +106,8 @@ def to_screen(o, cam, sx, sy, d, s=1.0):
     o.location = Vector(cam.location) + q @ Vector((sx * w, sy * h, -d))
     k = s * w  # unit = one screen width
     o.scale = (k, k, k)
+    for x in [o, *o.children_recursive]:
+        x.visible_diffuse = x.visible_glossy = x.visible_shadow = x.visible_transmission = False
 
 
 def visible(root, on):
@@ -165,6 +167,28 @@ def clock_icon(label, color="#ffffff"):
     poly(pts, flat("#0b1a24"), e)
     text(label, 0.34, flat(color), (0, 0, 0.01), parent=e)
     return e
+
+
+def sticker(path):
+    """Unlit picture with transparency, 1 unit wide, lying in its XY plane."""
+    img = bpy.data.images.load(path)
+    m = bpy.data.materials.new("sticker")
+    m.use_nodes = True
+    nt = m.node_tree
+    nt.nodes.remove(nt.nodes["Principled BSDF"])
+    t = nt.nodes.new("ShaderNodeTexImage")
+    t.image = img
+    t.extension = "CLIP"
+    e = nt.nodes.new("ShaderNodeEmission")
+    tr = nt.nodes.new("ShaderNodeBsdfTransparent")
+    mx = nt.nodes.new("ShaderNodeMixShader")
+    nt.links.new(t.outputs["Color"], e.inputs["Color"])
+    nt.links.new(t.outputs["Alpha"], mx.inputs["Fac"])
+    nt.links.new(tr.outputs[0], mx.inputs[1])
+    nt.links.new(e.outputs[0], mx.inputs[2])
+    nt.links.new(mx.outputs[0], nt.nodes["Material Output"].inputs["Surface"])
+    m.surface_render_method = "BLENDED"
+    return quad(1, img.size[1] / img.size[0], m)
 
 
 # ------------------------------------------------------------ cloud bubble and sheep
@@ -286,6 +310,8 @@ def fill_core(me, size=0.9):
     for v in bm.verts:
         v.co = centre + (v.co - centre) * size
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    for f in bm.faces:
+        f.material_index = 1                              # darker, so the grooves read
     bm.from_mesh(me)
     bm.to_mesh(me)
     bm.free()
@@ -293,7 +319,7 @@ def fill_core(me, size=0.9):
 
 class Organs:
     # rest-pose position (armature space), width, parent bone
-    SPEC = {"brain": ((0, -0.014, 1.728), 0.13, "head", "#ff6f86"),
+    SPEC = {"brain": ((0, -0.014, 1.728), 0.136, "head", "#ff3560"),
             "lungs": ((0, 0.005, 1.355), 0.27, "spine02", "#ffa9b8"),
             "heart": ((0.035, -0.11, 1.31), 0.125, "spine02", "#e8001c")}
 
@@ -305,9 +331,11 @@ class Organs:
         for n, o in zip(names, dst.objects):
             bpy.context.scene.collection.objects.link(o)
             color = self.SPEC[n][3]
-            m = mat(color, 0.45, emit=0.35)
+            m = mat(color, 0.35, emit=0.35)
             o.data.materials.clear()
             o.data.materials.append(m)
+            if n == "brain":
+                o.data.materials.append(mat("#d22c55", 0.45, emit=0.55))
             o.rotation_mode = "QUATERNION"
             self.obj[n] = o
             if n == "brain":
@@ -322,7 +350,8 @@ class Organs:
         loc, rot, _s = M.decompose()
         o.location, o.rotation_quaternion = loc, rot
         o.scale = (width * pulse,) * 3
-        o.data.materials[0].node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = glow
+        o.data.materials[0].node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = (
+            glow * 0.75 if name == "brain" else glow)
 
 
 # ------------------------------------------------------------ blanket draped over a body
@@ -371,7 +400,7 @@ def blanket(objs, x=(-0.72, 0.72), y=(-1.12, 0.2), base=0.57, color=("#d9e6ee", 
              for j in range(ny - 1) for i in range(nx - 1)]
     me = bpy.data.meshes.new("blanket")
     me.from_pydata(verts, [], faces)
-    me.materials.append(noise_mat(color[0], color[1], scale=40, rough=0.95, bump=0.4))
+    me.materials.append(pbr("rough_linen", 0.42, color[0], bump=1.0))
     for p in me.polygons:
         p.use_smooth = True
     o = bpy.data.objects.new("blanket", me)
@@ -389,20 +418,21 @@ def blanket(objs, x=(-0.72, 0.72), y=(-1.12, 0.2), base=0.57, color=("#d9e6ee", 
 # ------------------------------------------------------------ bedroom
 def bedroom(dark=False):
     world_color("#123845", 0.55 if not dark else 0.4)
-    wall = noise_mat("#1e5f74", "#1b566a", scale=3, rough=0.95)
-    wood = noise_mat("#5a3a28", "#6b4630", scale=6, rough=0.55)
-    sheet = noise_mat("#8fb4c9", "#86abc1", scale=30, rough=0.95, bump=0.3)
+    wall = pbr("painted_plaster_wall", 2.0, "#21677c", bump=0.6)
+    wood = pbr("wood_floor", 1.2, "#6a4630", bump=0.5, rough=0.4)
+    sheet = pbr("rough_linen", 0.5, "#93b7cc", bump=0.8)
     box((7, 0.1, 4), (0, 1.45, 1.6), wall, bevel=0)
     box((0.1, 7, 4), (-3.0, -1.5, 1.6), wall, bevel=0)
     box((0.1, 7, 4), (3.0, -1.5, 1.6), wall, bevel=0)
-    box((7, 7, 0.1), (0, -1.5, -0.05), noise_mat("#3c2a22", "#47322a", scale=2.5, rough=0.5), bevel=0)
-    box((3.0, 2.4, 0.02), (0, -0.4, 0.01), noise_mat("#7d4a55", "#8a5560", scale=50, rough=1), bevel=0)
+    box((7, 7, 0.1), (0, -1.5, -0.05), pbr("wood_floor_worn", 1.8, "#4a342a"), bevel=0)
+    box((3.0, 2.4, 0.02), (0, -0.4, 0.01), pbr("rough_linen", 0.6, "#8a5560"), bevel=0)
     box((1.72, 2.4, 0.22), (0, -0.02, 0.2), wood)
     box((1.62, 2.28, 0.25), (0, -0.04, 0.43), sheet, bevel=0.09)
     box((1.8, 0.12, 1.15), (0, 1.25, 0.6), wood, bevel=0.06)
-    box((0.92, 0.46, 0.15), (0, 0.86, 0.6), mat("#eef4f8", 0.95), bevel=0.07)
+    box((0.92, 0.46, 0.15), (0, 0.86, 0.6), pbr("rough_linen", 0.45, "#eef4f8", bump=0.5), bevel=0.07)
     # nightstand + lamp
-    box((0.46, 0.44, 0.56), (-1.18, 0.95, 0.28), wood)
+    model("ClassicNightstand_01", (-1.18, 0.95, 0.0), scale=0.82)
+    model("potted_plant_01", (1.38, 1.05, 0.0), scale=1.0)
     cyl(0.07, 0.03, (-1.18, 0.98, 0.58), mat("#d9a441", 0.3, 0.8))
     cyl(0.012, 0.3, (-1.18, 0.98, 0.72), mat("#d9a441", 0.3, 0.8))
     cyl(0.15, 0.2, (-1.18, 0.98, 0.93), flat("#ffd9a0", 0.95 if not dark else 0.28), verts=24)
@@ -422,14 +452,19 @@ def bedroom(dark=False):
     box((0.42, 0.04, 0.55), (-0.72, 1.39, 1.95), wood)
     box((0.34, 0.02, 0.47), (-0.72, 1.365, 1.95), flat("#3b93a6", 0.8), bevel=0)
     disc(0.09, flat("#f3b562"), None).matrix_world = Matrix.Translation((-0.72, 1.35, 1.9)) @ Matrix.Rotation(math.pi / 2, 4, "X")
-    sun((38, -25, 0), 0.9 if not dark else 0.65, "#9cc4ff")
-    area((0.6, -1.4, 2.6), (0, 0.3, 0.6), 30 if not dark else 14, "#bfe2ff", size=2.0, shadow=False)
+    sun((38, -25, 0), 1.15 if not dark else 0.95, "#9cc4ff")
+    area((0.6, -1.4, 2.6), (0, 0.3, 0.6), 38 if not dark else 24, "#bfe2ff", size=2.0, shadow=False)
+    area((0.75, -0.25, 1.75), (0, 0.5, 0.65), 9 if not dark else 7, "#ffe9d6", size=0.9, shadow=False)  # face key
 
 
 def phone(screen="#bfe6ff", label=None, strength=1.0):
     """Phone lying in its XY plane, screen towards +Z."""
     e = empty(name="phone")
     box((0.082, 0.165, 0.012), (0, 0, 0), mat("#101216", 0.25, 0.6), bevel=0.01, parent=e)
+    if screen == "feed":
+        s = sticker(os.path.join(WORK, "phone_feed.png"))
+        s.parent, s.location, s.scale = e, (0, 0, 0.0075), (0.072,) * 3
+        return e
     quad(0.072, 0.152, flat(screen, strength), (0, 0, 0.0075), parent=e)
     if label:
         text(label, 0.026, flat("#ffffff"), (0, 0.035, 0.009), parent=e, extrude=0)
@@ -456,30 +491,16 @@ def calendar_png():
 
 def studio():
     world_color("#bfeaf5", 0.55)
-    box((9, 0.1, 5), (0, 1.6, 2), noise_mat("#35b8d6", "#33b1cf", scale=2, rough=0.9), bevel=0)
-    box((9, 8, 0.1), (0, -2.4, -0.05), noise_mat("#e9d7b8", "#dfcaa6", scale=3, rough=0.6), bevel=0)
-    box((2.6, 2.2, 0.02), (0, -0.2, 0.012), noise_mat("#f28c5b", "#ef8250", scale=60, rough=1), bevel=0)
+    box((9, 0.1, 5), (0, 1.6, 2), pbr("painted_plaster_wall", 2.5, "#38bcd9", bump=0.35), bevel=0)
+    box((9, 8, 0.1), (0, -2.4, -0.05), pbr("wood_floor", 1.6, "#e3cba6", bump=0.4), bevel=0)
+    box((2.6, 2.2, 0.02), (0, -0.2, 0.012), pbr("rough_linen", 0.5, "#f28c5b"), bevel=0)
     sun((45, 0, 28), 2.6, "#fff1da", angle=8)
     area((-2, -2, 2.4), (0, 0, 1.0), 45, "#ffffff", size=2, shadow=False)
-    # plant
-    cyl(0.16, 0.3, (1.05, 1.25, 0.15), mat("#f4f4f0", 0.5))
-    random.seed(9)
-    leaf = noise_mat("#2f9e5b", "#37ad66", 8)
-    for _ in range(16):
-        sphere(0.09, (1.05 + random.uniform(-.17, .17), 1.25 + random.uniform(-.1, .1), 0.45 + random.uniform(0, .5)),
-               leaf, (1, 0.5, 1.5), sub=2)
+    model("potted_plant_01", (1.15, 1.2, 0.0), yaw=35, scale=1.05)
 
 
-def couch(loc=(0.0, 0.75, 0.0)):
-    e = empty(loc, "couch")
-    fab = noise_mat("#f2b134", "#ecaa2c", scale=45, rough=0.95, bump=0.3)
-    box((1.5, 0.75, 0.24), (0, 0, 0.2), fab, bevel=0.07, parent=e)
-    box((1.34, 0.66, 0.16), (0, -0.05, 0.38), fab, bevel=0.07, parent=e)
-    box((1.5, 0.22, 0.62), (0, 0.36, 0.64), fab, bevel=0.1, parent=e)
-    for s in (-1, 1):
-        box((0.2, 0.75, 0.42), (s * 0.76, 0, 0.42), fab, bevel=0.09, parent=e)
-        cyl(0.03, 0.08, (s * 0.65, -0.28, 0.04), mat("#5a3a28", 0.5), parent=e)
-    return e
+def couch(loc=(0.0, 0.70, 0.0)):
+    return model("Sofa_01", loc, scale=1.08)
 
 
 def dumbbell():
@@ -519,25 +540,67 @@ def bench(loc, yaw=0.0):
     return e
 
 
-def park():
-    world_color("#a8daff", 0.75)
-    box((40, 40, 0.1), (0, 0, -0.06), noise_mat("#6db74f", "#5ea844", scale=60, rough=1), bevel=0)
-    box((1.7, 40, 0.02), (0.1, 0, 0.0), noise_mat("#d8c7a3", "#cdbb95", scale=90, rough=1), bevel=0)
-    sun((42, 0, 40), 3.0, "#fff0d2", angle=6)
-    area((2.5, -2, 2.5), (0, 0, 1), 30, "#cfe4ff", size=2, shadow=False)
-    random.seed(11)
-    spots = [(-3.4 - random.random() * 2.5, -9 + i * 1.7 + random.random(), 0.9 + random.random() * .5) for i in range(11)]
-    spots += [(3.6 + random.random() * 2.5, -9 + i * 2.2 + random.random(), 0.9 + random.random() * .5) for i in range(8)]
-    for k, (x, y, s) in enumerate(spots):
-        tree(x, y, s, k)
-    bush = mat("#4a9a3f", 0.95)
-    for i in range(34):
-        sphere(0.18 + random.random() * .14, (-2.3 - random.random() * .5, -8 + i * 0.48, 0.1), bush, sub=2)
-        if i % 3 == 0:
-            sphere(0.03, (-1.55 - random.random() * .4, -8 + i * 0.5, 0.05), flat(("#ffd166", "#ff7b92")[i % 2], 0.9), sub=1)
-    for x, y, s in ((-6, 3, 1), (-7, -4, 1.3), (5, 9, 1.2), (-2, 12, 1)):
-        for i in range(4):
-            sphere(0.6 * s, (x + i * 0.55 * s, y + 9, 5.0 + (i % 2) * 0.25), flat("#ffffff", 0.95), (1, 0.6, 0.7), sub=2)
+def sky(name="rooitou_park", yaw=0.0, strength=1.0, blur=5):
+    src = bpy.data.images.load(os.path.join(PH, name + ".hdr"))
+    w, h = src.size
+    px = np.empty(w * h * 4, np.float32)
+    src.pixels.foreach_get(px)
+    a = px.reshape(h, w, 4)
+    a = (a[0::2, 0::2] + a[1::2, 0::2] + a[0::2, 1::2] + a[1::2, 1::2]) / 4
+    for _ in range(2):                                    # two box passes ~ a soft lens blur
+        for ax in (0, 1):
+            a = sum(np.roll(a, i, ax) for i in range(-blur, blur + 1)) / (2 * blur + 1)
+    img = bpy.data.images.new("sky", a.shape[1], a.shape[0], alpha=True, float_buffer=True)
+    img.pixels.foreach_set(a.astype(np.float32).ravel())
+    nt = bpy.context.scene.world.node_tree
+    tc, mp = nt.nodes.new("ShaderNodeTexCoord"), nt.nodes.new("ShaderNodeMapping")
+    env = nt.nodes.new("ShaderNodeTexEnvironment")
+    env.image = img
+    mp.inputs["Rotation"].default_value = (0, 0, math.radians(yaw))
+    nt.links.new(tc.outputs["Generated"], mp.inputs["Vector"])
+    nt.links.new(mp.outputs["Vector"], env.inputs["Vector"])
+    bg = nt.nodes["Background"]
+    nt.links.new(env.outputs["Color"], bg.inputs["Color"])
+    bg.inputs["Strength"].default_value = strength
+
+
+def instance(meshes, loc, yaw, scale):
+    o = bpy.data.objects.new("inst", random.choice(meshes))
+    bpy.context.scene.collection.objects.link(o)
+    o.location, o.rotation_euler, o.scale = loc, (0, 0, yaw), (scale,) * 3
+    o.visible_shadow = False                          # hundreds of leaf shadows triple the render time
+
+
+def plants(name):
+    """The full-detail variants of a Poly Haven plant set, centred on their own origin."""
+    with bpy.data.libraries.load(os.path.join(PH, name, name + ".blend")) as (src, dst):
+        dst.objects = [n for n in src.objects if n.endswith("LOD1")]
+    return [o.data for o in dst.objects]
+
+
+def park(yaw=100):
+    sky("sunny_vondelpark", yaw=yaw, strength=0.7, blur=4)
+    box((60, 60, 0.1), (0, 0, -0.06), pbr("leafy_grass", 1.6, "#55703a", bump=1.0), bevel=0)
+    box((1.9, 60, 0.02), (0.1, 0, 0.0), pbr("asphalt_track", 1.5, "#8f8375"), bevel=0)
+    for x in (-0.9, 1.1):
+        box((0.12, 60, 0.05), (x, 0, 0.012), mat("#b7b2a8", 0.8), bevel=0.012)
+    random.seed(21)
+    kinds = [plants("shrub_03"), plants("shrub_04")]
+    for _ in range(520):
+        side = random.choice((-1, 1))
+        off = 1.25 + random.random() ** 1.7 * 4.5
+        x = 0.1 + side * off
+        y = random.uniform(-9, 9)
+        if -2.3 < x < -0.6 and -1.2 < y < 1.2:      # keep the bench clear
+            continue
+        instance(random.choice(kinds), (x, y, 0.0), random.uniform(0, 6.28), random.uniform(0.6, 1.5))
+    for _ in range(700):                             # hedge line that hides the edge of the ground
+        side = random.choice((-1, 1))
+        instance(random.choice(kinds), (0.1 + side * (1.6 + random.random() * 14), random.uniform(11, 24), 0.0),
+                 random.uniform(0, 6.28), random.uniform(2.2, 4.5))
+    for y in (-5.5, 1.9, 7.5):
+        model("street_lamp_01", (-2.0, y, 0.0), yaw=90, scale=0.9)
+    sun((42, 0, 40), 1.6, "#fff1dc", angle=10)
 
 
 def finish_arch(y, x=0.1):

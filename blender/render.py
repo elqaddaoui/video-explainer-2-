@@ -20,7 +20,7 @@ def opt(name, default=None):
 def settings(res, samples, shot=0):
     sc = bpy.context.scene
     # CPU-only machine: cheap sun shadow, no area-light shadows (the kitchen has no sun, so it keeps them)
-    sc.eevee.shadow_ray_count, sc.eevee.shadow_step_count, sc.eevee.shadow_resolution_scale = 1, 2, 0.5
+    sc.eevee.shadow_ray_count, sc.eevee.shadow_step_count, sc.eevee.shadow_resolution_scale = 1, 3, 0.7
     if shot != 10:
         for o in sc.objects:
             if o.type == "LIGHT" and o.data.type == "AREA":
@@ -53,7 +53,7 @@ else:
     start, end, build = shots.SHOTS[n]
     update = build()
     stills = opt("--stills")
-    settings(int(opt("--res", 360 if stills else 720)), int(opt("--samples", 4 if stills else 6)), n)
+    settings(int(opt("--res", 360 if stills else 900)), int(opt("--samples", 4 if stills else 6)), n)
     if stills:
         d = os.path.join(WORK, "stills")
         jobs = [(float(x), os.path.join(d, f"s{n:02d}_{float(x):05.2f}.png")) for x in stills.split(",")]

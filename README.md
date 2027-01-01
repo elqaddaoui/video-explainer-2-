@@ -37,3 +37,16 @@ for a sharper master.
   to the adapted anatomy.
 - Character, skin, hair, shoes: MakeHuman / MPFB assets (CC0).
 - Music bed: synthesized by `scripts/make_music.py`.
+
+## Assets and build steps (current)
+
+`scripts/render_all.sh` first downloads and generates what the scenes need, then renders all 12 shots:
+
+- `scripts/fetch_assets.py` - Poly Haven textures, skies and furniture/props (CC0)
+- `scripts/make_calendar.py`, `scripts/make_thoughts.py`, `scripts/make_outfits.py` - on-screen art, drink labels, phone screen, clothing colours
+
+Then `python3 scripts/assemble.py` adds word-by-word captions (`captions.json`, one start time per word),
+punch-ins, voiceover, music and synthesized effects (`scripts/make_sfx.py`) and writes `out/final.mp4`.
+
+Credits: Poly Haven (CC0); MakeHuman / MPFB assets (CC0); Cairo font (SIL OFL, `assets/fonts/OFL.txt`);
+Z-Anatomy organ models (CC BY-SA 4.0 - credit them and share alike when publishing).

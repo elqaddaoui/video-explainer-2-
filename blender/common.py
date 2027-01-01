@@ -87,6 +87,67 @@ def noise_mat(c1, c2, scale=8.0, rough=0.8, bump=0.0, coords="Object"):
     return m
 
 
+PH = os.path.join(WORK, "assets", "ph")
+
+
+def pbr(name, tile=1.0, color=None, bump=1.0, rough=None):
+    """Photo texture (Poly Haven, CC0), box projected in metres; color recolours it but keeps the detail."""
+    import numpy as np
+    m = mat("#ffffff", 0.8, name=name)
+    nt = m.node_tree
+    b = nt.nodes["Principled BSDF"]
+    tc, mp = nt.nodes.new("ShaderNodeTexCoord"), nt.nodes.new("ShaderNodeMapping")
+    mp.inputs["Scale"].default_value = (1 / tile,) * 3
+    nt.links.new(tc.outputs["Object"], mp.inputs["Vector"])
+
+    def tex(kind, data):
+        t = nt.nodes.new("ShaderNodeTexImage")
+        t.image = bpy.data.images.load(os.path.join(PH, f"{name}_{kind}.jpg"), check_existing=True)
+        t.projection, t.projection_blend = "BOX", 0.25
+        if data:
+            t.image.colorspace_settings.name = "Non-Color"
+        nt.links.new(mp.outputs["Vector"], t.inputs["Vector"])
+        return t
+
+    diff = tex("diff", False)
+    if color is None:
+        nt.links.new(diff.outputs["Color"], b.inputs["Base Color"])
+    else:
+        px = np.empty(len(diff.image.pixels), np.float32)
+        diff.image.pixels.foreach_get(px)
+        mean = lin("#%02x%02x%02x" % ((int(px[0::4].mean() * 255),) * 3))[0]
+        bw = nt.nodes.new("ShaderNodeRGBToBW")
+        nt.links.new(diff.outputs["Color"], bw.inputs["Color"])
+        mul = nt.nodes.new("ShaderNodeVectorMath")
+        mul.operation = "SCALE"
+        mul.inputs[0].default_value = tuple(c / max(mean, 0.02) for c in lin(color))
+        nt.links.new(bw.outputs["Val"], mul.inputs["Scale"])
+        nt.links.new(mul.outputs["Vector"], b.inputs["Base Color"])
+    nm = nt.nodes.new("ShaderNodeNormalMap")
+    nm.inputs["Strength"].default_value = bump
+    nt.links.new(tex("nor", True).outputs["Color"], nm.inputs["Color"])
+    nt.links.new(nm.outputs["Normal"], b.inputs["Normal"])
+    if rough is None:
+        nt.links.new(tex("rough", True).outputs["Color"], b.inputs["Roughness"])
+    else:
+        b.inputs["Roughness"].default_value = rough
+    return m
+
+
+def model(name, loc=(0, 0, 0), yaw=0.0, scale=1.0):
+    """Append a Poly Haven model and hang it on an empty."""
+    with bpy.data.libraries.load(os.path.join(PH, name, name + ".blend")) as (src, dst):
+        dst.objects = src.objects
+    root = bpy.data.objects.new(name, None)
+    bpy.context.scene.collection.objects.link(root)
+    for o in dst.objects:
+        bpy.context.scene.collection.objects.link(o)
+        if not o.parent:
+            o.parent = root
+    root.location, root.rotation_euler, root.scale = loc, (0, 0, math.radians(yaw)), (scale,) * 3
+    return root
+
+
 # ---------------------------------------------------------------- primitives
 def _finish(o, material, parent=None, smooth=True):
     if material:
@@ -176,12 +237,21 @@ def camera():
     return o
 
 
+def shallow(cam, fstop):
+    """Soft background. Only for shots without screen icons, which sit close to the lens."""
+    cam.data.dof.use_dof = True
+    cam.data.dof.aperture_fstop = fstop
+    return cam
+
+
 def aim_cam(cam, pos, target, lens=35, roll=0.0, frame=None):
     d = Vector(target) - Vector(pos)
     q = d.to_track_quat("-Z", "Y")
     if roll:
         q = q @ Euler((0, 0, math.radians(roll))).to_quaternion()
     cam.location = pos
+    if cam.data.dof.use_dof:
+        cam.data.dof.focus_distance = d.length          # keep whatever we look at sharp
     cam.rotation_quaternion = q
     cam.data.lens = lens
     if frame is not None:
@@ -301,6 +371,16 @@ class Human:
         for o in [body, *self.parts.values()]:
             for p in o.data.polygons:
                 p.use_smooth = True
+        for m in body.data.materials:
+            b = m.node_tree.nodes.get("Principled BSDF")
+            if b:
+                b.inputs["Subsurface Weight"].default_value = 0.35
+                b.inputs["Subsurface Scale"].default_value = 0.012
+                b.inputs["Roughness"].default_value = 0.48
+        for key, o in [("body", body), *self.parts.items()]:
+            if key in ("body", "outfit", "shoes"):
+                md = o.modifiers.new("smooth", "SUBSURF")
+                md.levels, md.render_levels = 0, 1
         self.rig.name = name
         self.rig.rotation_mode = "XYZ"
         self.pb = self.rig.pose.bones
@@ -366,6 +446,17 @@ class Human:
         ob.name = name
         self.parts[name] = ob
         return ob
+
+    def dress(self, style):
+        """Put a recoloured texture (scripts/make_outfits.py) on the tee-and-trousers outfit."""
+        img = bpy.data.images.load(os.path.join(WORK, f"outfit_{style}.png"), check_existing=True)
+        for m in self.parts["outfit"].data.materials:
+            for n in m.node_tree.nodes:
+                if n.type == "TEX_IMAGE" and n.image and "diffuse" in n.image.name:
+                    n.image = img
+            b = m.node_tree.nodes["Principled BSDF"]
+            b.inputs["Roughness"].default_value = 0.85
+        return self
 
     def height(self, bone):
         return self.rest[bone].translation.z
