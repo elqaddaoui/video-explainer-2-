@@ -1,4 +1,5 @@
 """Sets, props, thought bubbles, icons and x-ray organs."""
+import bmesh
 import bpy, math, os, random
 import numpy as np
 from mathutils import Vector, Matrix
@@ -273,6 +274,23 @@ def thought_dots(n=3, color="#f4fbff"):
 
 
 # ------------------------------------------------------------ x-ray organs
+def fill_core(me, size=0.9):
+    """Adds a shrunken convex hull inside a mesh made of separate pieces, so the gaps don't show through."""
+    bm = bmesh.new()
+    for v in me.vertices:
+        bm.verts.new(v.co)
+    hull = bmesh.ops.convex_hull(bm, input=bm.verts)
+    inner = [e for e in hull["geom_interior"] if isinstance(e, bmesh.types.BMVert)]
+    bmesh.ops.delete(bm, geom=inner, context="VERTS")
+    centre = sum((v.co for v in bm.verts), Vector()) / len(bm.verts)
+    for v in bm.verts:
+        v.co = centre + (v.co - centre) * size
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.from_mesh(me)
+    bm.to_mesh(me)
+    bm.free()
+
+
 class Organs:
     # rest-pose position (armature space), width, parent bone
     SPEC = {"brain": ((0, -0.014, 1.728), 0.13, "head", "#ff6f86"),
@@ -292,6 +310,8 @@ class Organs:
             o.data.materials.append(m)
             o.rotation_mode = "QUATERNION"
             self.obj[n] = o
+            if n == "brain":
+                fill_core(o.data)
 
     def update(self, name, pulse=1.0, glow=0.35):
         pos, width, bone, _ = self.SPEC[name]
