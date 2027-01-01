@@ -33,6 +33,15 @@ def blur_x(a, k):
     return ((c[:, k:] - c[:, :-k]) / k)[:, :a.shape[1]]
 
 
+def check_audio(path, length):
+    """Fails the build if the decoded soundtrack is shorter than the video."""
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-vn", "-ac", "1", "-ar", "8000",
+                          "-f", "s16le", "-"], check=True, capture_output=True).stdout
+    got = len(raw) / 16000
+    if got < length - 0.1:
+        sys.exit(f"audio is incomplete: {got:.2f} s of {length:.2f} s")
+
+
 def main():
     ranges = {n: range(round(STARTS[n] * FPS), round(ENDS[n] * FPS)) for n in STARTS}
     missing = [str(path(n, f)) for n, r in ranges.items() for f in r if not path(n, f).exists()]
@@ -60,16 +69,27 @@ def main():
     subprocess.run([sys.executable, str(root / "scripts" / "make_music.py")], check=True)
     out.mkdir(exist_ok=True)
     length = TOTAL / FPS
+    # The soundtrack is mixed in its own pass: mixing it inside the video encode
+    # silently lost about 9 s of audio.
+    voice = str(root / "assets" / "audio" / "voice.wav")
+    mix = str(work / "mix.wav")
+    subprocess.run([
+        "ffmpeg", "-y", "-loglevel", "error", "-i", voice, "-i", str(work / "music.wav"),
+        "-filter_complex",
+        "[0:a]highpass=f=70,aresample=48000,acompressor=threshold=-20dB:ratio=3:attack=8:release=150,apad[vo];"
+        "[1:a]aresample=48000,volume=0.13[m];"
+        "[vo][m]amix=inputs=2:duration=shortest:normalize=0,volume=8.5dB,"
+        "alimiter=limit=0.82:attack=3:release=60:level=false[a]",
+        "-map", "[a]", "-t", str(length), "-ar", "48000", "-ac", "2", mix], check=True, cwd=root)
     subprocess.run([
         "ffmpeg", "-y", "-loglevel", "error", "-framerate", str(FPS), "-i", str(seq / "%04d.png"),
-        "-i", str(root / "assets" / "audio" / "voice.wav"), "-i", str(work / "music.wav"),
-        "-filter_complex",
-        "[0:v]scale=1080:1920:flags=lanczos,unsharp=5:5:0.4,ass=out/captions.ass[v];"
-        "[1:a]aresample=48000,apad[vo];[2:a]volume=0.13[m];"
-        "[vo][m]amix=inputs=2:duration=shortest:normalize=0,loudnorm=I=-14:TP=-1.5[a]",
-        "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "slow", "-crf", "19",
-        "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-t", str(length),
+        "-i", mix,
+        "-vf", "hqdn3d=2:1.5:5:5,eq=gamma=1.22:saturation=1.08:enable='lt(t,11.02)',"
+               "scale=1080:1920:flags=lanczos,unsharp=5:5:0.45,ass=out/captions.ass",
+        "-map", "0:v", "-map", "1:a", "-c:v", "libx264", "-preset", "slow", "-crf", "17",
+        "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-t", str(length),
         "-movflags", "+faststart", "out/final.mp4"], check=True, cwd=root)
+    check_audio(out / "final.mp4", length)
     print(out / "final.mp4")
 
 
