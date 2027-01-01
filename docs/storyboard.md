@@ -3,7 +3,7 @@
 | # | Time (s) | Line | Picture | Camera / transition out |
 |---|---|---|---|---|
 | 1 | 0.00-2.50 | عمرك بغيتي تنعس بزّز وطار ليك النعاس؟ | On bed with phone; moon, "02:00" and crossed-out "Zzz" pop in; drops on pillow | push-in, tilt up, whip |
-| 2 | 2.50-3.72 | كلما قلتي «خاصني ننعس» | Side-lying, bubble with sheep that keep multiplying | orbit towards top-down |
+| 2 | 2.50-3.72 | كلما قلتي «خاصني ننعس» | Lies awake, hand to forehead; «خاصني ننعس» bubbles pile up, bigger and redder; clock jumps 02:00 to 04:15 | slow push, jolt |
 | 3 | 3.72-5.24 | كلما فاق دماغك كثر | Brain x-ray pulsing faster, eyes snap open | push-in with roll |
 | 4 | 5.24-7.52 | ولكن إلا غمّضتي عينيك، تنفّستي بشوية | Eyes close, then lungs and heart breathing | face, tilt to chest |
 | 5 | 7.52-8.70 | ودرتي براسك ناعس | Bubble: himself asleep | pull back |
