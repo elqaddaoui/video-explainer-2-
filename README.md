@@ -36,6 +36,23 @@ Preview single moments without a full render:
 Frames are EEVEE at 900x1600, 6 samples, 24 fps, upscaled to 1080x1920 (chosen so that it renders on
 a 2-core CPU). On a GPU machine use `--res 1080 --samples 32` in `render_all.sh` for a sharper master.
 
+## Render on a desktop computer
+    python3 scripts/make_pack.py        # -> out/blender_pack.zip
+
+The pack holds the 12 shots as keyframed `.blend` files with their textures. Unzip it and run
+`render_windows.bat` or `sh render_mac_linux.sh`; only Blender is needed (see `desktop/README.txt`).
+The shots are baked first with `blender -b -P blender/bake.py -- N` (N = 1..12).
+
+## Browser player
+    npm install
+    python3 scripts/build_web.py        # from the baked shots -> web/assets, out/web_player.zip
+    python3 web/serve.py                # http://localhost:8000
+
+Real-time three.js playback of the same models and animation, with a "Download video" button (MP4,
+1080x1920, rendered in the browser; use Chrome or Edge). `--no-export` redoes only the sound,
+captions, libraries and zip. Lighting, shadows and the x-ray effect are approximations of the
+Blender render, and there is no ambient occlusion.
+
 ## Credits
 - Brain, lungs and heart: **Z-Anatomy** (based on BodyParts3D, (c) The Database Center for Life
   Science), licensed **CC BY-SA 4.0**. Credit it when you publish the video; share-alike applies

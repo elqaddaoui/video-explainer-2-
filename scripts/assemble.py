@@ -61,6 +61,27 @@ def check_audio(path, length):
         sys.exit(f"audio is incomplete: {got:.2f} s of {length:.2f} s")
 
 
+def mix_audio():
+    """Voice + music + effects -> .work/mix.wav"""
+    length = TOTAL / FPS
+    subprocess.run([sys.executable, str(root / "scripts" / "make_sfx.py")], check=True)
+    subprocess.run([sys.executable, str(root / "scripts" / "make_music.py")], check=True)
+    # The soundtrack is mixed in its own pass: mixing it inside the video encode
+    # silently lost about 9 s of audio.
+    voice = str(root / "assets" / "audio" / "voice.wav")
+    mix = str(work / "mix.wav")
+    subprocess.run([
+        "ffmpeg", "-y", "-loglevel", "error", "-i", voice, "-i", str(work / "music.wav"), "-i", str(work / "sfx.wav"),
+        "-filter_complex",
+        "[0:a]highpass=f=70,aresample=48000,acompressor=threshold=-20dB:ratio=3:attack=8:release=150,apad[vo];"
+        "[1:a]aresample=48000,volume=0.13[m];"
+        "[2:a]aresample=48000,volume=0.16[fx];"
+        "[vo][m][fx]amix=inputs=3:duration=shortest:normalize=0,volume=8.5dB,"
+        "alimiter=limit=0.82:attack=3:release=60:level=false[a]",
+        "-map", "[a]", "-t", str(length), "-ar", "48000", "-ac", "2", mix], check=True, cwd=root)
+    return work / "mix.wav"
+
+
 def main():
     ranges = {n: range(round(STARTS[n] * FPS), round(ENDS[n] * FPS)) for n in STARTS}
     missing = [str(path(n, f)) for n, r in ranges.items() for f in r if not path(n, f).exists()]
@@ -82,23 +103,9 @@ def main():
             a = blur_x(a, WHIP[f])
         finish(a, f / FPS, captions).save(dst, compress_level=1)
 
-    subprocess.run([sys.executable, str(root / "scripts" / "make_sfx.py")], check=True)
-    subprocess.run([sys.executable, str(root / "scripts" / "make_music.py")], check=True)
     out.mkdir(exist_ok=True)
     length = TOTAL / FPS
-    # The soundtrack is mixed in its own pass: mixing it inside the video encode
-    # silently lost about 9 s of audio.
-    voice = str(root / "assets" / "audio" / "voice.wav")
-    mix = str(work / "mix.wav")
-    subprocess.run([
-        "ffmpeg", "-y", "-loglevel", "error", "-i", voice, "-i", str(work / "music.wav"), "-i", str(work / "sfx.wav"),
-        "-filter_complex",
-        "[0:a]highpass=f=70,aresample=48000,acompressor=threshold=-20dB:ratio=3:attack=8:release=150,apad[vo];"
-        "[1:a]aresample=48000,volume=0.13[m];"
-        "[2:a]aresample=48000,volume=0.16[fx];"
-        "[vo][m][fx]amix=inputs=3:duration=shortest:normalize=0,volume=8.5dB,"
-        "alimiter=limit=0.82:attack=3:release=60:level=false[a]",
-        "-map", "[a]", "-t", str(length), "-ar", "48000", "-ac", "2", mix], check=True, cwd=root)
+    mix = str(mix_audio())
     subprocess.run([
         "ffmpeg", "-y", "-loglevel", "error", "-framerate", str(FPS), "-i", str(seq / "%04d.png"),
         "-i", mix,

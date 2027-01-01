@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>دير براسك ناعس — live 3D</title>
+<style>
+  @font-face { font-family: Cairo; src: url(assets/Cairo.ttf); font-weight: 200 1000; }
+  * { box-sizing: border-box; margin: 0 }
+  body { background: #07090d; color: #e8ecf2; font: 14px system-ui, sans-serif; height: 100dvh; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 10px }
+  #stage { position: relative; flex: 1; min-height: 0; aspect-ratio: 9/16; max-width: 100%; background: #000; border-radius: 14px; overflow: hidden }
+  canvas { width: 100%; height: 100%; object-fit: contain; display: block }
+  #overlay { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; background: #07090dcc; text-align: center; padding: 20px }
+  #overlay[hidden] { display: none }
+  progress { width: 220px; accent-color: #ffde28 }
+  .bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: center; width: min(720px, 100%) }
+  button, select { background: #1a2130; color: inherit; border: 1px solid #2e3850; border-radius: 9px; padding: 8px 14px; font: inherit; cursor: pointer }
+  button:disabled { opacity: .45; cursor: default }
+  .primary { background: #ffde28; color: #10131a; border-color: #ffde28; font-weight: 700 }
+  input[type=range] { flex: 1; min-width: 160px; accent-color: #ffde28 }
+  small { color: #8791a5 }
+</style>
+</head>
+<body>
+  <div id="stage">
+    <canvas id="view" width="1080" height="1920"></canvas>
+    <div id="overlay"><div id="status">Loading…</div><progress id="progress" max="1" value="0"></progress></div>
+  </div>
+  <div class="bar">
+    <button id="play" class="primary" disabled>Play</button>
+    <input id="seek" type="range" min="0" max="20" step="0.01" value="0" disabled>
+    <span id="clock">0.0 / 20.0</span>
+  </div>
+  <div class="bar">
+    <label>Quality <select id="quality" disabled>
+      <option value="ultra">Ultra · 1080×1920</option>
+      <option value="high" selected>High · 1080×1920</option>
+      <option value="smooth">Smooth · 720×1280</option>
+    </select></label>
+    <label>Export <select id="fps" disabled><option>24</option><option selected>30</option><option>60</option></select> fps</label>
+    <button id="download" disabled>Download video</button>
+    <button id="full">Full screen</button>
+  </div>
+  <small>Brain, lungs, heart: Z-Anatomy (CC BY-SA 4.0) · Characters: MakeHuman (CC0) · Textures &amp; props: Poly Haven (CC0)</small>
+  <script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/","mp4-muxer":"./vendor/mp4-muxer.mjs"}}</script>
+  <script type="module" src="player.js"></script>
+</body>
+</html>
