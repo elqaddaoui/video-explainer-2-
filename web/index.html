@@ -7,7 +7,31 @@
 <style>
   @font-face { font-family: Cairo; src: url(assets/Cairo.ttf); font-weight: 200 1000; }
   * { box-sizing: border-box; margin: 0 }
-  body { background: #07090d; color: #e8ecf2; font: 14px system-ui, sans-serif; height: 100dvh; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 10px }
+  body { background: #07090d; color: #e8ecf2; font: 14px system-ui, sans-serif; height: 100dvh; display: flex; gap: 12px; padding: 10px; overflow: hidden }
+  #left { display: flex; flex-direction: column; align-items: center; gap: 8px; min-height: 0; height: 100% }
+  #panel { flex: 1; min-width: 0; overflow: auto; display: flex; flex-direction: column; gap: 10px }
+  @media (max-width: 860px) { body { flex-direction: column; height: auto; overflow: auto } #left { height: 85dvh } #panel { overflow: visible; flex: none } }
+  section { background: #10151f; border: 1px solid #242d41; border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 10px }
+  h2 { font-size: 13px; color: #8791a5; text-transform: uppercase; letter-spacing: .06em }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap }
+  input[type=number] { width: 76px; background: #1a2130; color: inherit; border: 1px solid #2e3850; border-radius: 8px; padding: 6px; font: inherit }
+  .file input { display: none }
+  .file { background: #1a2130; border: 1px solid #2e3850; border-radius: 9px; padding: 8px 14px; cursor: pointer }
+  #scroll { overflow-x: auto; background: #0a0e16; border-radius: 8px }
+  #tracks { position: relative; width: 100%; min-width: 480px; user-select: none }
+  #ruler { position: relative; height: 22px; cursor: pointer; border-bottom: 1px solid #242d41 }
+  #ruler b { position: absolute; top: 0; height: 100%; border-left: 1px solid #55607a; padding-left: 3px; font: 11px/22px system-ui; color: #8791a5; pointer-events: none }
+  #voiceTrack { margin: 4px 0; height: 20px; border-radius: 5px; background: #2a5b48; font-size: 11px; line-height: 20px; padding-left: 6px }
+  #lanes { position: relative }
+  .clip { position: absolute; height: 30px; display: flex; align-items: stretch; background: #35508f; border: 1px solid #6f8fd8; border-radius: 6px; overflow: hidden; cursor: grab; touch-action: none }
+  .clip span { flex: 1; min-width: 0; font-size: 11px; line-height: 28px; white-space: nowrap; overflow: hidden; pointer-events: none }
+  .clip i { width: 7px; flex: none; background: #ffffff55; cursor: ew-resize }
+  .clip.selected { border: 2px solid #ffde28; z-index: 2 }
+  .clip.muted { opacity: .35 }
+  .clip.skipped { background: repeating-linear-gradient(45deg, #6b3a3a 0 6px, #492a2a 6px 12px); border-color: #ff7b7b }
+  #playhead { position: absolute; top: 0; bottom: 0; left: 0; width: 2px; background: #ffde28; pointer-events: none; z-index: 3 }
+  #inspector[hidden], #hint[hidden] { display: none }
+  #note { color: #ff9d9d }
   #stage { position: relative; flex: 1; min-height: 0; aspect-ratio: 9/16; max-width: 100%; background: #000; border-radius: 14px; overflow: hidden }
   canvas { width: 100%; height: 100%; object-fit: contain; display: block }
   #overlay { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; background: #07090dcc; text-align: center; padding: 20px }
@@ -22,6 +46,7 @@
 </style>
 </head>
 <body>
+  <div id="left">
   <div id="stage">
     <canvas id="view" width="1080" height="1920"></canvas>
     <div id="overlay"><div id="status">Loading…</div><progress id="progress" max="1" value="0"></progress></div>
@@ -41,7 +66,57 @@
     <button id="download" disabled>Download video</button>
     <button id="full">Full screen</button>
   </div>
-  <small>Brain, lungs, heart: Z-Anatomy (CC BY-SA 4.0) · Characters: MakeHuman (CC0) · Textures &amp; props: Poly Haven (CC0)</small>
+  </div>
+  <div id="panel" inert>
+    <section>
+      <h2>Captions</h2>
+      <div class="row">
+        <label><input id="capOn" type="checkbox"> On</label>
+        <label>Style <select id="capStyle"></select></label>
+      </div>
+    </section>
+    <section>
+      <h2>Vocal background</h2>
+      <div class="row">
+        <label><input id="bedOn" type="checkbox"> On</label>
+        <label>Variation <select id="bedName"></select></label>
+        <label>Volume <input id="bedVolume" type="range" min="0" max="1" step="0.01"></label>
+        <label class="file">Add vocal files…<input id="bedFile" type="file" accept="audio/*" multiple></label>
+      </div>
+      <small>Added files stay until you reload the page.</small>
+    </section>
+    <section>
+      <h2>Sound effects timeline</h2>
+      <div class="row">
+        <button id="add">Add at playhead</button>
+        <button id="reset">Reset</button>
+        <label>Zoom <input id="zoom" type="range" min="1" max="5" step="0.5" value="1"></label>
+      </div>
+      <div id="scroll"><div id="tracks">
+        <div id="ruler"></div>
+        <div id="voiceTrack">Voiceover</div>
+        <div id="lanes"></div>
+        <div id="playhead"></div>
+      </div></div>
+      <small id="hint">Drag a clip to move it, drag its edges to trim. Select it to replace, mute or change volume. At most two effects play at once.</small>
+      <div id="inspector" hidden>
+        <div class="row">
+          <label>Sound <select id="sound"></select></label>
+          <label class="file">Replace with file…<input id="file" type="file" accept="audio/*"></label>
+          <label><input id="mute" type="checkbox"> Mute</label>
+          <button id="remove">Delete</button>
+        </div>
+        <div class="row" style="margin-top:8px">
+          <label>Start <input id="start" type="number" step="0.05" min="0"></label>
+          <label>Trim in <input id="offset" type="number" step="0.05" min="0"></label>
+          <label>Length <input id="length" type="number" step="0.05" min="0.1"></label>
+          <label>Volume <input id="volume" type="range" min="0" max="1.5" step="0.01"> <span id="volumeText"></span></label>
+        </div>
+        <div id="note"></div>
+      </div>
+    </section>
+    <small>Brain, lungs, heart: Z-Anatomy (CC BY-SA 4.0) · Characters: MakeHuman (CC0) · Textures &amp; props: Poly Haven (CC0) · Sound effects: ElevenLabs</small>
+  </div>
   <script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/","mp4-muxer":"./vendor/mp4-muxer.mjs"}}</script>
   <script type="module" src="player.js"></script>
 </body>

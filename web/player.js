@@ -7,6 +7,9 @@ import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
 import { exportVideo } from './export.js';
+import * as sound from './sound.js';
+import * as editor from './editor.js';
+import { STYLES, captionState, drawCaption } from './captions.js';
 
 const FPS = 24, DURATION = 20;
 const RANGES = [[0, 60], [60, 89], [89, 126], [126, 180], [180, 209], [209, 235], [235, 264], [264, 311], [311, 355], [348, 379], [379, 419], [419, 480]];
@@ -359,48 +362,13 @@ function renderShot(s, t, T) {
 }
 
 // ------------------------------------------------------------ captions
-let cues, captionState = '';
-function drawCaption(t) {
-  const index = cues.findIndex(c => t >= c[0] && t < c[1]);
-  const c = cues[index];
-  const active = c ? Math.max(0, c[3].reduce((a, s, i) => (s <= t + 0.02 ? i : a), 0)) : 0;
-  const k = c ? Math.min(1, (t - c[0] + 1 / 24) / 0.16) : 1;
-  const state = `${index}:${active}:${k.toFixed(3)}`;
-  if (state === captionState) return;
-  captionState = state;
-  const g = captionCanvas.getContext('2d');
-  g.clearRect(0, 0, 1080, 1920);
-  if (c) {
-    const words = c[2].split(/\s+/);
-    g.font = '900 100px Cairo'; g.direction = 'rtl'; g.textAlign = 'right'; g.textBaseline = 'alphabetic';
-    g.lineJoin = 'round'; g.lineWidth = 20;
-    const widths = words.map(w => g.measureText(w).width), GAP = 28;
-    const total = (a, b) => widths.slice(a, b).reduce((x, y) => x + y + GAP, -GAP);
-    let lines = [[0, words.length]];
-    if (total(0, words.length) > 940) {
-      let best = 1, cost = Infinity;
-      for (let i = 1; i < words.length; i++) {
-        const v = Math.max(total(0, i), total(i, words.length)) - (words[i].startsWith('«') ? 260 : 0);
-        if (v < cost) { cost = v; best = i; }
-      }
-      lines = [[0, best], [best, words.length]];
-    }
-    const s = k < 1 ? 0.82 + 0.18 * (1 - (1 - k) ** 2) + 0.24 * (1 - k) * k : 1;
-    g.save();
-    g.translate(540, 1450); g.scale(s, s);
-    lines.forEach(([a, b], n) => {
-      let x = total(a, b) / 2;
-      const y = (n - (lines.length - 1) / 2) * 140 + 35;
-      for (let i = a; i < b; i++) {
-        g.shadowColor = 'rgba(0,0,0,.65)'; g.shadowBlur = 14; g.shadowOffsetY = 8;
-        g.strokeStyle = '#0a0a0e'; g.strokeText(words[i], x, y);
-        g.shadowColor = 'transparent';
-        g.fillStyle = i === active ? '#ffde28' : '#fff'; g.fillText(words[i], x, y);
-        x -= widths[i] + GAP;
-      }
-    });
-    g.restore();
-  }
+let cues, captionKey = '';
+function showCaption(t) {
+  const style = sound.state.captions.on ? sound.state.captions.style : '';
+  const now_ = captionState(cues, t, style);
+  if (now_.key === captionKey) return;
+  captionKey = now_.key;
+  drawCaption(captionCanvas.getContext('2d'), now_, style);
   captionTex.needsUpdate = true;
 }
 
@@ -420,7 +388,7 @@ export function renderFrame(t) {
   u.uZoom.value = 1 + PUNCH.reduce((a, [s, z, d]) => a + (t >= s && t < s + d ? z * (1 - (t - s) / d) ** 2 : 0), 0);
   u.uWhip.value = (WHIP[frame] || 0) / 900;
   u.uGamma.value = t < 11.02 ? 1.12 : 1;
-  drawCaption(t);
+  showCaption(t);
   quad.material = finalMat;
   renderer.setRenderTarget(null);
   quad.render(renderer);
@@ -428,49 +396,89 @@ export function renderFrame(t) {
 
 // ------------------------------------------------------------ playback + UI
 const audio = new (window.AudioContext || window.webkitAudioContext)();
-let buffer, source = null, startedAt = 0, position = 0, exporting = false, dirty = true;
-const now = () => source ? Math.min(DURATION, audio.currentTime - startedAt) : position;
+let halt = null, startedAt = 0, position = 0, exporting = false, dirty = true;
+const now = () => halt ? Math.min(DURATION, audio.currentTime - startedAt) : position;
 
 function stop() {
-  if (!source) return;
+  if (!halt) return;
   position = now();
-  source.onended = null;
-  source.stop(); source = null;
+  halt(); halt = null;
   $('play').textContent = 'Play';
 }
 async function play() {
   await audio.resume();
   if (position >= DURATION - 0.05) position = 0;
-  source = audio.createBufferSource();
-  source.buffer = buffer;
-  source.connect(audio.destination);
+  halt?.();
+  halt = sound.start(audio, position);
   startedAt = audio.currentTime - position;
-  source.start(0, position);
   $('play').textContent = 'Pause';
 }
-function seek(t) { stop(); position = t; dirty = true; }
+function seek(t) {
+  const was = !!halt;
+  stop(); position = t; dirty = true;
+  if (was && t < DURATION - 0.05) play();
+}
+// after an edit: re-schedule the sound from where we are
+function resound() {
+  dirty = true;
+  if (!halt) return;
+  position = now();
+  halt(); halt = sound.start(audio, position);
+  startedAt = audio.currentTime - position;
+}
 
 function tick() {
   requestAnimationFrame(tick);
   if (exporting) return;
   const t = now();
-  if (source && t >= DURATION) { stop(); position = DURATION; }
-  if (source || dirty) {
+  if (halt && t >= DURATION) { stop(); position = DURATION; }
+  if (halt || dirty) {
     dirty = false;
     renderFrame(t);
     $('seek').value = t;
+    $('playhead').style.left = `${t / DURATION * 100}%`;
     $('clock').textContent = `${t.toFixed(1)} / ${DURATION.toFixed(1)}`;
   }
 }
 
+function setupSettings() {
+  const { captions, bed } = sound.state;
+  const apply = () => { sound.save(); captionKey = ''; resound(); };
+  $('capOn').checked = captions.on;
+  $('capStyle').replaceChildren(...Object.entries(STYLES).map(([v, n]) => new Option(n, v, false, v === captions.style)));
+  $('capOn').onchange = e => { captions.on = e.target.checked; apply(); };
+  $('capStyle').onchange = e => { captions.style = e.target.value; apply(); };
+  const fill = () => {
+    const none = !sound.beds.length;
+    $('bedName').replaceChildren(...(none ? [new Option('No vocal file yet', '')]
+      : sound.beds.map(n => new Option(n, n, false, n === bed.name))));
+    for (const id of ['bedOn', 'bedName', 'bedVolume']) $(id).disabled = none;
+    $('bedOn').checked = !none && bed.on;
+  };
+  fill();
+  $('bedVolume').value = bed.volume;
+  $('bedOn').onchange = e => { bed.on = e.target.checked; apply(); };
+  $('bedName').onchange = e => { bed.name = e.target.value; apply(); };
+  $('bedVolume').onchange = e => { bed.volume = +e.target.value; apply(); };
+  $('bedFile').onchange = async e => {
+    for (const f of e.target.files) {
+      try {
+        const name = await sound.addFile(audio, f);
+        if (!sound.beds.includes(name)) sound.beds.push(name);
+        bed.name = name; bed.on = true;
+      } catch { alert(`${f.name} could not be read as audio.`); }
+    }
+    e.target.value = '';
+    fill(); apply(); editor.draw();
+  };
+}
+
 async function main() {
   const progress = $('progress'), status = $('status');
-  const [soundtrack, captions] = await Promise.all([
-    fetch('assets/soundtrack.wav').then(r => r.arrayBuffer()), fetch('assets/captions.json').then(r => r.json()),
-    document.fonts.load('900 100px Cairo', 'مرحبا'),
+  const [captions] = await Promise.all([
+    fetch('assets/captions.json').then(r => r.json()), sound.load(audio), document.fonts.load('900 100px Cairo', 'مرحبا'),
   ]);
   cues = captions;
-  buffer = await audio.decodeAudioData(soundtrack);
   let done = 0;
   const loaded = [];
   for (let n = 1; n <= 12; n += 3) {
@@ -493,11 +501,11 @@ async function main() {
   }
   $('overlay').hidden = true;
   for (const id of ['play', 'seek', 'quality', 'fps', 'download']) $(id).disabled = false;
-  $('play').onclick = () => source ? stop() : play();
+  $('play').onclick = () => halt ? stop() : play();
   $('seek').oninput = e => seek(+e.target.value);
   $('quality').onchange = e => { setQuality(e.target.value); dirty = true; };
   $('full').onclick = () => $('stage').requestFullscreen?.();
-  addEventListener('keydown', e => { if (e.code === 'Space') { e.preventDefault(); source ? stop() : play(); } });
+  addEventListener('keydown', e => { if (e.code === 'Space' && !/INPUT|SELECT|BUTTON/.test(e.target.tagName)) { e.preventDefault(); halt ? stop() : play(); } });
   $('download').onclick = async () => {
     stop();
     exporting = true;
@@ -505,7 +513,7 @@ async function main() {
     for (const id of ['play', 'seek', 'quality', 'fps', 'download']) $(id).disabled = true;
     setQuality('ultra');
     try {
-      await exportVideo({ canvas, audioBuffer: buffer, renderFrame, fps: +$('fps').value, duration: DURATION,
+      await exportVideo({ canvas, audioBuffer: await sound.render(), renderFrame, fps: +$('fps').value, duration: DURATION,
         onProgress: p => { $('download').textContent = `Rendering ${Math.round(p * 100)}%`; } });
       $('download').textContent = 'Download video';
     } catch (err) {
@@ -517,7 +525,10 @@ async function main() {
     for (const id of ['play', 'seek', 'quality', 'fps', 'download']) $(id).disabled = false;
     exporting = false; dirty = true;
   };
-  window.player = { renderFrame, seek, shots, renderer };
+  setupSettings();
+  editor.init({ ctx: audio, time: now, seek, changed: resound, shots: RANGES.map(r => r[0] / FPS) });
+  $('panel').inert = false;
+  window.player = { sound, renderFrame, seek, shots, renderer };
   tick();
 }
 

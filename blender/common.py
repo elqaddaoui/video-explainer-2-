@@ -1,6 +1,6 @@
 """Shared helpers: characters (MPFB), posing, camera, materials, render setup."""
 import bpy, math, os, random
-from mathutils import Vector, Matrix, Euler
+from mathutils import Vector, Matrix, Euler, Quaternion
 from bl_ext.user_default.mpfb.services.humanservice import HumanService
 from bl_ext.user_default.mpfb.services.targetservice import TargetService
 from bl_ext.user_default.mpfb.services.locationservice import LocationService
@@ -501,6 +501,7 @@ class Human:
         for b in self.pb:
             b.rotation_quaternion = (1, 0, 0, 0)
             b.location = (0, 0, 0)
+            b.scale = (1, 1, 1)
 
     def rot(self, bone, rx=0, ry=0, rz=0):
         R0 = self.rest[bone].to_3x3()
@@ -559,6 +560,40 @@ class Human:
                 q = Euler((math.radians(55 * c), 0, 0)).to_quaternion()
                 self.pb[name].rotation_quaternion = q
                 self.touched.add(name)
+
+    def grip(self, side, fingers, palm):
+        """Turn the hand (world directions): fingers along `fingers`, palm facing `palm`.
+        Half of the roll goes into the forearm twist bone so the wrist does not pinch."""
+        def frame(d, n):
+            d = d.normalized()
+            n = (n - d * n.dot(d)).normalized()
+            return Matrix((d, n, d.cross(n))).transposed()
+
+        w = f"wrist.{side}"
+        at = lambda b: self.rest[f"{b}.{side}"].translation
+        d0 = at("finger3-1") - at("wrist")
+        n0 = d0.cross(at("finger2-1") - at("finger5-1"))
+        if n0.x * (1 if side == "L" else -1) > 0:  # at rest the palm faces the body
+            n0 = -n0
+        Ri = self._R().inverted()
+        d1, n1 = Ri @ Vector(fingers), Ri @ Vector(palm)
+        goal = frame(d1, n1) @ frame(d0, n0).transposed() @ self.rest[w].to_3x3()
+        twist_bone = f"lowerarm02.{side}"
+        for bone, share in ((twist_bone, 0.5), (w, 1.0)):
+            bpy.context.view_layer.update()
+            pb = self.pb[bone]
+            cur = self.pb[w].matrix.to_3x3()
+            q = (goal @ cur.inverted()).to_quaternion()
+            if share < 1:  # only the part of the turn that is a roll about the forearm
+                axis = (self.pb[w].head - pb.head).normalized()
+                part = Vector((q.x, q.y, q.z)).dot(axis)
+                angle = 2 * math.atan2(part, q.w)
+                angle = (angle + math.pi) % (2 * math.pi) - math.pi
+                q = Quaternion(axis, angle * share)
+            head = pb.head.copy()
+            pb.matrix = Matrix.Translation(head) @ q.to_matrix().to_4x4() @ Matrix.Translation(-head) @ pb.matrix
+            pb.location, pb.scale = (0, 0, 0), (1, 1, 1)  # a turn only: never let stretch build up
+            self.touched.add(bone)
 
     def place(self, loc=(0, 0, 0), rot=(0, 0, 0)):
         self.rig.location = loc

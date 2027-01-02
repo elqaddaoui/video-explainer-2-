@@ -104,18 +104,37 @@ def shot1():
         h.mouth(keys(t, [(1.3, 0), (1.65, 0.5), (2.0, 0.05)]))
         a = math.radians(max(sit, 0))
         axis, front = Vector((0, math.cos(a), math.sin(a))), Vector((0, -math.sin(a), math.cos(a)))
-        chest = h.world("spine02")
-        hold = chest + front * 0.36 + axis * 0.02
-        for s, k in (("L", 1), ("R", -1)):
-            grip = hold + Vector((0.075 * k, 0, -0.03)) - axis * 0.07
-            rest = Vector((0.31 * k, LIE_Y + 0.9, 0.66))
-            h.reach(s, grip.lerp(rest, u), (k, -0.2, -0.4), hand=Vector((-0.6 * k, 0.5, 0.5)).lerp(Vector((0, -1, 0)), u))
-            h.fingers(s, mix(0.55, 0.2, u))
-        pp = hold.lerp(Vector((-0.42, LIE_Y + 1.05, 0.575)), u)
-        ph.location = pp
-        d = (h.world("head") + Vector((0, 0, 0.06)) - pp).normalized().lerp(Vector((0, 0, 1)), u)
-        ph.rotation_mode = "QUATERNION"
-        ph.rotation_quaternion = d.to_track_quat("Z", "Y")
+        # one relaxed right hand behind the phone; the left arm stays on the blanket
+        hold = h.world("spine02") + front * 0.33 + axis * 0.06 + Vector((-0.06, 0, 0))
+        screen = (h.world("head") + Vector((0, 0, 0.06)) - hold).normalized()
+        across = (Vector((1, 0, 0)) - screen * screen.x).normalized()  # towards the character's left
+        top = screen.cross(across).normalized()
+        if top.dot(axis) < 0:
+            top = -top
+        fingers = (across * 0.92 + top * 0.4).normalized()
+        wrist = hold - fingers * 0.072 - screen * 0.027 - top * 0.022
+        arm = [h.pb[f"{n}.R"] for n in ("upperarm01", "lowerarm01", "lowerarm02", "wrist")]
+        start = [b.rotation_quaternion.copy() for b in arm]
+
+        def hand(at, point, palm):
+            for b, q in zip(arm, start):
+                b.rotation_quaternion, b.location, b.scale = q, (0, 0, 0), (1, 1, 1)
+            h.reach("R", at, (-1, -0.35, -0.55))
+            h.grip("R", point, palm)
+            bpy.context.view_layer.update()
+            return h.rig.matrix_world @ arm[-1].matrix
+
+        # where the phone sits in the hand, measured in the holding pose; it then stays in that hand
+        held = Matrix((screen.cross(-top), top, screen)).transposed().to_4x4()
+        held = Matrix.Translation(hold) @ held
+        offset = hand(wrist, fingers, screen).inverted() @ held
+        rest = Vector((-0.33, LIE_Y + 0.9, 0.62))
+        m = hand(wrist.lerp(rest, u), fingers.lerp(Vector((0, -1, 0.1)), u).normalized(),
+                 screen.lerp(Vector((0, 0, 1)), u).normalized()) @ offset
+        h.fingers("R", mix(0.42, 0.2, u))
+        pp, turn, _ = m.decompose()
+        ph.location, ph.rotation_mode, ph.rotation_quaternion = pp, "QUATERNION", turn
+        d = turn @ Vector((0, 0, 1))
         glow.location = pp + d * 0.04
         glow.rotation_euler = d.to_track_quat("-Z", "Y").to_euler()
         glow.data.energy = 2.5 * (1 - 0.8 * u)

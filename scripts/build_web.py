@@ -62,8 +62,22 @@ def textures():
 
 
 def extras():
-    from assemble import mix_audio
-    shutil.copyfile(mix_audio(), assets / "soundtrack.wav")
+    from sound import prepare
+    (assets / "soundtrack.wav").unlink(missing_ok=True)
+    for d in ("sfx", "beds"):
+        shutil.rmtree(assets / d, ignore_errors=True)
+        (assets / d).mkdir(parents=True)
+    sounds = []
+    for f in sorted(prepare().glob("*.wav")):
+        shutil.copy(f, assets / "sfx")
+        if f.stem != "voice":
+            sounds.append(f.stem)
+    beds = []  # vocal background variations: any audio file put in assets/audio/beds/
+    for f in sorted((root / "assets" / "audio" / "beds").glob("*.*")):
+        shutil.copy(f, assets / "beds")
+        beds.append({"name": f.stem.replace("_", " "), "file": f"beds/{f.name}"})
+    (assets / "sounds.json").write_text(json.dumps({"sounds": sounds, "beds": beds}))
+    shutil.copyfile(root / "assets" / "audio" / "timeline.json", assets / "timeline.json")
     shutil.copyfile(root / "captions.json", assets / "captions.json")
     shutil.copyfile(root / "assets" / "fonts" / "Cairo.ttf", assets / "Cairo.ttf")
     shutil.copyfile(root / "assets" / "fonts" / "OFL.txt", assets / "OFL.txt")

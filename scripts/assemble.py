@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rendered shots + captions + voice + music + effects -> out/final.mp4 (1080x1920, 24 fps).
+"""Rendered shots + captions + voice + sound effects -> out/final.mp4 (1080x1920, 24 fps).
 
 Transitions that need two shots or extra blur are made here: the whip into shot 2
 and the cross-dissolve from shot 9 to shot 10.
@@ -13,6 +13,7 @@ work, out = root / ".work", root / "out"
 FPS, TOTAL = 24, 480
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from make_captions import Captions
+from sound import mix as mix_audio
 STARTS = {1: 0.0, 2: 2.50, 3: 3.72, 4: 5.24, 5: 7.52, 6: 8.70, 7: 9.78, 8: 11.02, 9: 12.96,
           10: 14.52, 11: 15.80, 12: 17.46}
 ENDS = {n: STARTS.get(n + 1, TOTAL / FPS) for n in STARTS}
@@ -59,27 +60,6 @@ def check_audio(path, length):
     got = len(raw) / 16000
     if got < length - 0.1:
         sys.exit(f"audio is incomplete: {got:.2f} s of {length:.2f} s")
-
-
-def mix_audio():
-    """Voice + music + effects -> .work/mix.wav"""
-    length = TOTAL / FPS
-    subprocess.run([sys.executable, str(root / "scripts" / "make_sfx.py")], check=True)
-    subprocess.run([sys.executable, str(root / "scripts" / "make_music.py")], check=True)
-    # The soundtrack is mixed in its own pass: mixing it inside the video encode
-    # silently lost about 9 s of audio.
-    voice = str(root / "assets" / "audio" / "voice.wav")
-    mix = str(work / "mix.wav")
-    subprocess.run([
-        "ffmpeg", "-y", "-loglevel", "error", "-i", voice, "-i", str(work / "music.wav"), "-i", str(work / "sfx.wav"),
-        "-filter_complex",
-        "[0:a]highpass=f=70,aresample=48000,acompressor=threshold=-20dB:ratio=3:attack=8:release=150,apad[vo];"
-        "[1:a]aresample=48000,volume=0.13[m];"
-        "[2:a]aresample=48000,volume=0.16[fx];"
-        "[vo][m][fx]amix=inputs=3:duration=shortest:normalize=0,volume=8.5dB,"
-        "alimiter=limit=0.82:attack=3:release=60:level=false[a]",
-        "-map", "[a]", "-t", str(length), "-ar", "48000", "-ac", "2", mix], check=True, cwd=root)
-    return work / "mix.wav"
 
 
 def main():

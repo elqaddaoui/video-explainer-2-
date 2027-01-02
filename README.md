@@ -7,7 +7,7 @@ following the editing blueprint of the reference explainer.
 - `docs/storyboard.md`: the script mapped shot by shot, timed to the voiceover
 - `blender/`: `common.py` (character, posing, camera), `props.py` (sets, bubbles, x-ray),
   `shots.py` (the 12 shots), `render.py`, `make_organs.py`
-- `scripts/`: asset download, on-screen art, captions, music, effects, render-all, final assembly
+- `scripts/`: asset download, on-screen art, captions, soundtrack, render-all, final assembly
 - `assets/audio/voice.wav`: voiceover
 
 ## Setup
@@ -25,7 +25,7 @@ following the editing blueprint of the reference explainer.
 `render_all.sh` first runs `fetch_assets.py` (Poly Haven textures, skies, furniture and props) and
 `make_calendar.py`, `make_thoughts.py`, `make_outfits.py` (on-screen art, drink labels, phone screen,
 clothing colours). `assemble.py` adds word-by-word captions (`captions.json`, one start time per word),
-punch-ins, voiceover, music and synthesized effects.
+punch-ins, voiceover and the sound effects on `assets/audio/timeline.json` (`scripts/sound.py`; no music).
 
 Finished frames are skipped, so after changing a scene delete `.work/frames/sNN/` for that shot.
 
@@ -49,7 +49,8 @@ The shots are baked first with `blender -b -P blender/bake.py -- N` (N = 1..12).
     python3 web/serve.py                # http://localhost:8000
 
 Real-time three.js playback of the same models and animation, with a "Download video" button (MP4,
-1080x1920, rendered in the browser; use Chrome or Edge). `--no-export` redoes only the sound,
+1080x1920, rendered in the browser; use Chrome or Edge), a sound-effect timeline editor, captions on/off
+with five styles, and a vocal-background control (put vocal tracks in `assets/audio/beds/` or add them in the page). `--no-export` redoes only the sound,
 captions, libraries and zip. Lighting, shadows and the x-ray effect are approximations of the
 Blender render, and there is no ambient occlusion.
 
@@ -60,4 +61,4 @@ Blender render, and there is no ambient occlusion.
 - Character, skin, hair, clothes, shoes: MakeHuman / MPFB assets (CC0).
 - Textures, skies, furniture and props: Poly Haven (CC0).
 - Caption font: Cairo (SIL OFL, `assets/fonts/OFL.txt`).
-- Music and sound effects: synthesized by `scripts/make_music.py` and `scripts/make_sfx.py`.
+- Sound effects: generated with ElevenLabs (`assets/audio/sfx/`). No music.

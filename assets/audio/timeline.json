@@ -1,0 +1,20 @@
+{"clips": [
+ {"id": 1,  "sound": "phone_scroll",    "start": 0.05,  "offset": 0, "length": 1.0,  "volume": 0.45, "priority": 1},
+ {"id": 2,  "sound": "clock_tick",      "start": 0.40,  "offset": 0, "length": 0.95, "volume": 0.35, "priority": 2},
+ {"id": 3,  "sound": "phone_drop",      "start": 1.50,  "offset": 0, "length": 0.75, "volume": 0.50, "priority": 1},
+ {"id": 4,  "sound": "whoosh",          "start": 2.32,  "offset": 0, "length": 0.50, "volume": 0.35, "priority": 3},
+ {"id": 5,  "sound": "thought_pops",    "start": 2.52,  "offset": 0, "length": 1.18, "volume": 0.55, "priority": 1},
+ {"id": 6,  "sound": "brain_racing",    "start": 3.74,  "offset": 0, "length": 1.46, "volume": 0.50, "priority": 1},
+ {"id": 7,  "sound": "whoosh",          "start": 5.10,  "offset": 0, "length": 0.45, "volume": 0.25, "priority": 3},
+ {"id": 8,  "sound": "deep_breath",     "start": 5.50,  "offset": 0, "length": 1.95, "volume": 0.55, "priority": 1},
+ {"id": 9,  "sound": "dream_shimmer",   "start": 7.70,  "offset": 0, "length": 0.95, "volume": 0.40, "priority": 1},
+ {"id": 10, "sound": "sleep_breathing", "start": 8.72,  "offset": 0, "length": 1.20, "volume": 0.40, "priority": 1},
+ {"id": 11, "sound": "portal",          "start": 10.15, "offset": 0, "length": 1.00, "volume": 0.45, "priority": 1},
+ {"id": 12, "sound": "tired_sigh",      "start": 11.90, "offset": 0, "length": 0.90, "volume": 0.45, "priority": 2},
+ {"id": 13, "sound": "dumbbell_thud",   "start": 12.58, "offset": 0, "length": 0.60, "volume": 0.55, "priority": 1},
+ {"id": 14, "sound": "power_up",        "start": 13.25, "offset": 0, "length": 1.10, "volume": 0.40, "priority": 1},
+ {"id": 15, "sound": "whoosh",          "start": 14.35, "offset": 0, "length": 0.50, "volume": 0.35, "priority": 3},
+ {"id": 16, "sound": "park_walk",       "start": 15.82, "offset": 0, "length": 1.62, "volume": 0.45, "priority": 1},
+ {"id": 17, "sound": "running_steps",   "start": 17.48, "offset": 0, "length": 1.44, "volume": 0.50, "priority": 1},
+ {"id": 18, "sound": "finish_confetti", "start": 18.92, "offset": 0, "length": 1.08, "volume": 0.55, "priority": 1}
+]}

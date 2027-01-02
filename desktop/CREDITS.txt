@@ -3,4 +3,4 @@ Brain, lungs and heart: Z-Anatomy (based on BodyParts3D, (c) The Database Center
 Character, skin, hair, clothes, shoes: MakeHuman / MPFB assets (CC0).
 Textures, skies, furniture and props: Poly Haven (CC0).
 Caption font: Cairo (SIL OFL, OFL.txt).
-Music and sound effects: synthesized for this project.
+Sound effects: generated with ElevenLabs. No music.

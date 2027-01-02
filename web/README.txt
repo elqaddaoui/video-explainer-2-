@@ -11,6 +11,12 @@ Controls
   Download video  Renders every frame at Ultra, 1080x1920, then saves an MP4. Keep the tab
                   visible until it finishes. Choose 24, 30 or 60 fps first.
 
+  Sound timeline  Drag to move, drag edges to trim; select a clip to replace, mute, delete or
+                  change volume. At most two effects play at once. Edits are kept in this browser.
+  Captions        On/off and 5 styles.
+  Vocals          On/off, variation and volume. No vocal tracks are included: add your own.
+  The downloaded video uses your edits.
+
 Use a computer with a graphics card for smooth playback.
 
 Credits
@@ -19,4 +25,5 @@ Credits
   adapted anatomy.
   Character, skin, hair, clothes, shoes: MakeHuman / MPFB (CC0).
   Textures, skies, furniture, props: Poly Haven (CC0).
+  Sound effects: ElevenLabs.
   Font: Cairo (SIL OFL). Libraries: three.js, mp4-muxer (MIT).
